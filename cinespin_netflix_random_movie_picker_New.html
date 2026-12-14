@@ -1,0 +1,1805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineSpin — Netflix Random Movie Picker</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b0b0d;
+      color: #ffffff;
+    }
+    .glass-card {
+      background: linear-gradient(155deg, rgba(30, 30, 36, 0.92) 0%, rgba(18, 18, 22, 0.96) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+    }
+    .hero-glow {
+      background-color: #0b0b0d;
+      background-image: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.22) 0%, rgba(11, 11, 13, 0) 60%);
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(12px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-reveal {
+      animation: fadeSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 22px rgba(229, 9, 20, 0.38); }
+      50% { box-shadow: 0 0 34px rgba(229, 9, 20, 0.62); }
+    }
+    .spin-btn-glow {
+      animation: pulseGlow 2.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col hero-glow">
+
+  <!-- Top Navigation -->
+  <header class="border-b border-white/10 bg-[#0b0b0d]/90 sticky top-0 z-30 backdrop-blur-md">
+    <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#E50914] to-[#99060d] flex items-center justify-center font-black text-xl tracking-tight shadow-lg shadow-red-950/60">
+          C
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">CineSpin</h1>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#E50914]/15 text-[#ff6b72] border border-[#E50914]/30">
+              1999–2026
+            </span>
+          </div>
+          <p id="catalogStatus" class="text-xs text-zinc-400">Initializing catalog...</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="openWatchlistBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 border border-white/10 transition cursor-pointer">
+          <span>Watchlist</span>
+          <span id="watchlistBadge" class="px-1.5 py-0.2 rounded-full bg-[#E50914] text-white text-[10px] font-bold">0</span>
+        </button>
+        <button id="syncCatalogBtn" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 border border-white/10 transition cursor-pointer">
+          Load 5,000+ Movies
+        </button>
+        <button id="exportJsonBtn" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 border border-white/10 transition cursor-pointer">
+          Export JSON
+        </button>
+        <label for="importFileInput"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 border border-white/10 transition cursor-pointer">
+          Import CSV/JSON
+        </label>
+        <input id="importFileInput" type="file" accept=".csv,.json,.txt" class="hidden" />
+        <button id="openAddModalBtn" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-black hover:bg-zinc-200 transition cursor-pointer">
+          + Add Movie
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6">
+
+    <!-- Quick Mood Presets -->
+    <section class="space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Quick Mood Spin</span>
+        <span class="text-[11px] text-zinc-500 hidden sm:inline">Tip: Press <kbd class="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-white/10">Space</kbd> to spin</span>
+      </div>
+      <div id="moodPresets" class="flex flex-wrap gap-2">
+        <button type="button" data-mood="Action & Adventure" class="mood-chip px-3.5 py-1.5 rounded-full text-xs font-semibold bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 border border-white/10 transition cursor-pointer">Action Night</button>
+        <button type="button" data-mood="Comedies" class="mood-chip px-3.5 py-1.5 rounded-full text-xs font-semibold bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 border border-white/10 transition cursor-pointer">Feel-Good Comedy</button>
+        <button type="button" data-mood="Sci-Fi & Fantasy" class="mood-chip px-3.5 py-1.5 rounded-full text-xs font-semibold bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 border border-white/10 transition cursor-pointer">Mind-Bending Sci-Fi</button>
+        <button type="button" data-mood="Thrillers" class="mood-chip px-3.5 py-1.5 rounded-full text-xs font-semibold bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 border border-white/10 transition cursor-pointer">Gripping Thriller</button>
+        <button type="button" data-mood="Romantic Movies" class="mood-chip px-3.5 py-1.5 rounded-full text-xs font-semibold bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 border border-white/10 transition cursor-pointer">Date Night</button>
+        <button type="button" data-mood="Documentaries" class="mood-chip px-3.5 py-1.5 rounded-full text-xs font-semibold bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 border border-white/10 transition cursor-pointer">True Story / Doc</button>
+      </div>
+    </section>
+
+    <!-- Filter & Spin Panel -->
+    <section class="glass-card rounded-2xl p-5 sm:p-6 shadow-2xl space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div>
+          <label for="categorySelect" class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+            Category
+          </label>
+          <select id="categorySelect"
+            class="w-full rounded-xl bg-zinc-900/95 border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#E50914]">
+            <option value="">All Categories</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="yearSelect" class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+            Release Year
+          </label>
+          <select id="yearSelect"
+            class="w-full rounded-xl bg-zinc-900/95 border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#E50914]">
+            <option value="">Any Year (1999–2026)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="durationSelect" class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+            Runtime
+          </label>
+          <select id="durationSelect"
+            class="w-full rounded-xl bg-zinc-900/95 border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#E50914]">
+            <option value="">Any Length</option>
+            <option value="short">Quick (&lt; 95 min)</option>
+            <option value="medium">Standard (95–125 min)</option>
+            <option value="long">Epic (&gt; 125 min)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="searchInput" class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+            Keyword Filter
+          </label>
+          <input id="searchInput" type="text" placeholder="Title, actor, theme..."
+            class="w-full rounded-xl bg-zinc-900/95 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-[#E50914]" />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-1 border-t border-white/10">
+        <div class="flex flex-wrap items-center gap-4 text-xs text-zinc-300 pt-3 sm:pt-0">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input id="avoidRepeatsToggle" type="checkbox" checked
+              class="w-4 h-4 accent-[#E50914] rounded cursor-pointer" />
+            <span>Avoid repeats</span>
+          </label>
+          <span id="matchingCount" class="px-2.5 py-1 rounded-md bg-zinc-900 text-zinc-300 border border-white/10 font-medium">0 matching movies</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <button id="clearFiltersBtn" type="button"
+            class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border border-white/10 transition cursor-pointer">
+            Clear Filters
+          </button>
+          <button id="resetHistoryBtn" type="button"
+            class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border border-white/10 transition cursor-pointer">
+            Reset History
+          </button>
+          <button id="pickMovieBtn" type="button"
+            class="flex-1 sm:flex-none px-7 py-2.5 rounded-xl text-sm font-extrabold bg-[#E50914] hover:bg-[#f40612] text-white spin-btn-glow transition active:scale-[0.98] cursor-pointer">
+            Pick Random Movie
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Featured Result Card -->
+    <section id="resultSection" class="glass-card rounded-2xl overflow-hidden relative shadow-2xl hidden">
+      <div id="resultBackdrop" class="absolute inset-0 bg-cover bg-center opacity-15 blur-2xl scale-110 pointer-events-none transition-all duration-500"></div>
+
+      <div id="resultContent" class="relative z-10 p-6 sm:p-8 flex flex-col sm:flex-row gap-6 items-start">
+        <!-- Poster -->
+        <div class="w-44 sm:w-48 aspect-[2/3] shrink-0 mx-auto sm:mx-0 rounded-xl overflow-hidden bg-zinc-900 border border-white/15 relative shadow-2xl">
+          <img id="moviePosterImg" alt="Movie poster" class="w-full h-full object-cover hidden" />
+          <div id="moviePosterFallback" class="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-zinc-800 via-zinc-900 to-black">
+            <div class="w-11 h-11 rounded-full bg-[#E50914]/20 border border-[#E50914]/40 flex items-center justify-center mb-3">
+              <svg class="w-5 h-5 text-[#E50914]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+              </svg>
+            </div>
+            <p id="posterFallbackTitle" class="text-xs font-bold text-zinc-200"></p>
+            <p id="posterFallbackStatus" class="text-[11px] text-zinc-500 mt-1">Loading poster...</p>
+          </div>
+        </div>
+
+        <!-- Details -->
+        <div class="flex-1 min-w-0 space-y-4 w-full">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="movieYearBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/15 text-white"></span>
+                <span id="movieRatingBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-800/90 text-zinc-200 border border-white/10"></span>
+                <span id="movieDurationBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-800/90 text-zinc-200 border border-white/10"></span>
+              </div>
+              <h2 id="movieTitle" class="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight"></h2>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button id="toggleWatchlistBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-zinc-800/90 hover:bg-zinc-700 text-white border border-white/15 transition cursor-pointer">
+                <span id="watchlistBtnLabel">+ Watchlist</span>
+              </button>
+              <button id="shareMovieBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-zinc-800/90 hover:bg-zinc-700 text-white border border-white/15 transition cursor-pointer">
+                <span>Copy Pick</span>
+              </button>
+              <a id="netflixSearchLink" href="#" target="_blank" rel="noopener noreferrer"
+                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-white text-black hover:bg-zinc-200 transition">
+                <span>Watch on Netflix</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M14 3h7m0 0v7m0-7L10 14M5 5H3v16h16v-2" />
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <div id="movieGenres" class="flex flex-wrap gap-1.5"></div>
+
+          <p id="movieDescription" class="text-sm sm:text-base text-zinc-200 leading-relaxed"></p>
+
+          <div id="movieMeta" class="text-xs text-zinc-400 pt-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Empty State -->
+    <section id="emptyState" class="glass-card rounded-2xl p-10 text-center space-y-2.5">
+      <p class="text-lg font-bold text-white">Your next movie night starts here</p>
+      <p class="text-sm text-zinc-400 max-w-md mx-auto">Pick a mood preset above or filter by category, year (1999–2026), and runtime, then hit <span class="text-white font-semibold">Pick Random Movie</span>.</p>
+    </section>
+
+    <!-- Recent Picks -->
+    <section id="historySection" class="glass-card rounded-2xl p-5 hidden space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Recent Picks (click to view)</h3>
+        <span id="historyCount" class="text-xs text-zinc-500"></span>
+      </div>
+      <div id="historyList" class="flex flex-wrap gap-2"></div>
+    </section>
+
+  </main>
+
+  <!-- Toast Banner -->
+  <div id="toastBanner"
+    class="fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl bg-zinc-900 border border-white/15 text-sm text-zinc-100 shadow-2xl hidden">
+  </div>
+
+  <!-- Watchlist Drawer / Modal -->
+  <div id="watchlistModal" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-card rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[82vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Saved Watchlist</h3>
+        <button id="closeWatchlistBtn" type="button" class="text-zinc-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div id="watchlistItems" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+      <div class="flex items-center justify-between pt-2 border-t border-white/10">
+        <button id="spinWatchlistBtn" type="button"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-[#E50914] hover:bg-[#f40612] text-white cursor-pointer">
+          Pick Random from Watchlist
+        </button>
+        <button id="clearWatchlistBtn" type="button"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer">
+          Clear All
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Movie Modal -->
+  <div id="addMovieModal" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-card rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Add Custom Movie</h3>
+        <button id="closeAddModalBtn" type="button" class="text-zinc-400 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <form id="addMovieForm" class="space-y-3">
+        <div>
+          <label for="newTitleInput" class="block text-xs font-semibold text-zinc-400 mb-1">Movie Title *</label>
+          <input id="newTitleInput" type="text" required placeholder="e.g. Inception"
+            class="w-full rounded-xl bg-zinc-900 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#E50914]" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="newCategoryInput" class="block text-xs font-semibold text-zinc-400 mb-1">Category *</label>
+            <input id="newCategoryInput" type="text" required placeholder="e.g. Sci-Fi & Fantasy"
+              class="w-full rounded-xl bg-zinc-900 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#E50914]" />
+          </div>
+          <div>
+            <label for="newYearInput" class="block text-xs font-semibold text-zinc-400 mb-1">Release Year *</label>
+            <input id="newYearInput" type="number" min="1999" max="2030" required placeholder="e.g. 2010"
+              class="w-full rounded-xl bg-zinc-900 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#E50914]" />
+          </div>
+        </div>
+        <div>
+          <label for="newDescInput" class="block text-xs font-semibold text-zinc-400 mb-1">Description (optional)</label>
+          <textarea id="newDescInput" rows="2" placeholder="Short summary..."
+            class="w-full rounded-xl bg-zinc-900 border border-white/15 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#E50914]"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="cancelAddModalBtn" type="button"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit"
+            class="px-5 py-2 rounded-xl text-xs font-bold bg-[#E50914] hover:bg-[#f40612] text-white cursor-pointer">
+            Save Movie
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const DATASET_URL = "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2021/2021-04-20/netflix_titles.csv";
+    const STORAGE_KEY_MOVIES = "netflix_picker_movies_v1";
+    const STORAGE_KEY_HISTORY = "netflix_picker_history_v1";
+    const STORAGE_KEY_WATCHLIST = "netflix_picker_watchlist_v1";
+    const MIN_YEAR = 1999;
+    const MAX_YEAR = new Date().getFullYear();
+
+    const STARTER_MOVIES = [
+      {
+            "title": "Extraction",
+            "genres": [
+                  "Action & Adventure"
+            ],
+            "year": 2020,
+            "rating": "R",
+            "duration": "117 min",
+            "country": "United States",
+            "description": "A hardened mercenary's mission becomes a soul-searching race to survive when he's sent into Bangladesh to rescue a drug lord's kidnapped son."
+      },
+      {
+            "title": "Glass Onion: A Knives Out Mystery",
+            "genres": [
+                  "Comedies",
+                  "Mysteries"
+            ],
+            "year": 2022,
+            "rating": "PG-13",
+            "duration": "140 min",
+            "country": "United States",
+            "description": "World-famous detective Benoit Blanc heads to Greece to peel back the layers of a mystery surrounding a tech billionaire and his eclectic crew of friends."
+      },
+      {
+            "title": "The Irishman",
+            "genres": [
+                  "Dramas",
+                  "Crime Movies"
+            ],
+            "year": 2019,
+            "rating": "R",
+            "duration": "209 min",
+            "country": "United States",
+            "description": "Hit man Frank Sheeran looks back at the secrets he kept as a loyal member of the Bufalino crime family."
+      },
+      {
+            "title": "Marriage Story",
+            "genres": [
+                  "Dramas"
+            ],
+            "year": 2019,
+            "rating": "R",
+            "duration": "137 min",
+            "country": "United States",
+            "description": "A stage director and his actor wife struggle through a grueling, coast-to-coast divorce that pushes them to their personal and creative extremes."
+      },
+      {
+            "title": "Bird Box",
+            "genres": [
+                  "Thrillers",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2018,
+            "rating": "R",
+            "duration": "124 min",
+            "country": "United States",
+            "description": "Five years after an ominous unseen presence drives most of society to suicide, a survivor and her two children make a desperate bid to reach safety."
+      },
+      {
+            "title": "Don't Look Up",
+            "genres": [
+                  "Comedies",
+                  "Dramas",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2021,
+            "rating": "R",
+            "duration": "138 min",
+            "country": "United States",
+            "description": "Two low-level astronomers must go on a giant media tour to warn humankind of an approaching comet that will destroy planet Earth."
+      },
+      {
+            "title": "Roma",
+            "genres": [
+                  "Dramas",
+                  "International Movies"
+            ],
+            "year": 2018,
+            "rating": "R",
+            "duration": "135 min",
+            "country": "Mexico",
+            "description": "Cleo is one of two domestic workers who help Antonio and Sofia take care of their four children in 1970s Mexico City."
+      },
+      {
+            "title": "All Quiet on the Western Front",
+            "genres": [
+                  "Action & Adventure",
+                  "Dramas",
+                  "International Movies"
+            ],
+            "year": 2022,
+            "rating": "R",
+            "duration": "148 min",
+            "country": "Germany",
+            "description": "When 17-year-old Paul joins the Western Front in World War I, his initial excitement is soon shattered by the grim reality of life in the trenches."
+      },
+      {
+            "title": "Klaus",
+            "genres": [
+                  "Children & Family Movies",
+                  "Comedies"
+            ],
+            "year": 2019,
+            "rating": "PG",
+            "duration": "97 min",
+            "country": "Spain",
+            "description": "A selfish postman and a reclusive toymaker form an unlikely friendship, delivering joy to a cold, dark town that desperately needs it."
+      },
+      {
+            "title": "Guillermo del Toro's Pinocchio",
+            "genres": [
+                  "Children & Family Movies",
+                  "Dramas"
+            ],
+            "year": 2022,
+            "rating": "PG",
+            "duration": "117 min",
+            "country": "United States",
+            "description": "A father's wish magically brings a wooden boy to life in Italy, giving him a chance to care for the child."
+      },
+      {
+            "title": "The Mitchells vs. the Machines",
+            "genres": [
+                  "Children & Family Movies",
+                  "Comedies"
+            ],
+            "year": 2021,
+            "rating": "PG",
+            "duration": "114 min",
+            "country": "United States",
+            "description": "A quirky, dysfunctional family's road trip is upended when they find themselves in the middle of the robot apocalypse."
+      },
+      {
+            "title": "Red Notice",
+            "genres": [
+                  "Action & Adventure",
+                  "Comedies"
+            ],
+            "year": 2021,
+            "rating": "PG-13",
+            "duration": "118 min",
+            "country": "United States",
+            "description": "An Interpol agent tracks the world's most wanted art thief with help from a rival con artist."
+      },
+      {
+            "title": "Enola Holmes",
+            "genres": [
+                  "Action & Adventure",
+                  "Mysteries"
+            ],
+            "year": 2020,
+            "rating": "PG-13",
+            "duration": "123 min",
+            "country": "United Kingdom",
+            "description": "While searching for her missing mother, intrepid teen Enola Holmes uses her sleuthing skills to outsmart big brother Sherlock."
+      },
+      {
+            "title": "The Old Guard",
+            "genres": [
+                  "Action & Adventure",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2020,
+            "rating": "R",
+            "duration": "125 min",
+            "country": "United States",
+            "description": "Four undying warriors who've secretly protected humanity for centuries become targeted for their mysterious powers."
+      },
+      {
+            "title": "Uncut Gems",
+            "genres": [
+                  "Dramas",
+                  "Thrillers"
+            ],
+            "year": 2019,
+            "rating": "R",
+            "duration": "135 min",
+            "country": "United States",
+            "description": "With his debts mounting and angry collectors closing in, a fast-talking New York City jeweler risks everything on a high-stakes bet."
+      },
+      {
+            "title": "The Platform",
+            "genres": [
+                  "Horror Movies",
+                  "Sci-Fi & Fantasy",
+                  "Thrillers"
+            ],
+            "year": 2019,
+            "rating": "TV-MA",
+            "duration": "94 min",
+            "country": "Spain",
+            "description": "A slab of food descends floor by floor in a prison. The inmates above eat heartily, leaving those below starving and desperate."
+      },
+      {
+            "title": "Nimona",
+            "genres": [
+                  "Action & Adventure",
+                  "Children & Family Movies",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2023,
+            "rating": "PG",
+            "duration": "102 min",
+            "country": "United States",
+            "description": "A knight framed for a crime he didn't commit teams up with a mischievous shapeshifter to prove his innocence."
+      },
+      {
+            "title": "Rebel Ridge",
+            "genres": [
+                  "Action & Adventure",
+                  "Thrillers"
+            ],
+            "year": 2024,
+            "rating": "R",
+            "duration": "131 min",
+            "country": "United States",
+            "description": "A former Marine confronts corruption in a small town when local law enforcement unjustly seizes the bag of cash he needs to post his cousin's bail."
+      },
+      {
+            "title": "The Adam Project",
+            "genres": [
+                  "Action & Adventure",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2022,
+            "rating": "PG-13",
+            "duration": "106 min",
+            "country": "United States",
+            "description": "After accidentally crash-landing in 2022, time-traveling fighter pilot Adam Reed teams up with his 12-year-old self on a mission to save the future."
+      },
+      {
+            "title": "Always Be My Maybe",
+            "genres": [
+                  "Comedies",
+                  "Romantic Movies"
+            ],
+            "year": 2019,
+            "rating": "PG-13",
+            "duration": "102 min",
+            "country": "United States",
+            "description": "Reunited after 15 years, famous chef Sasha and hometown musician Marcus feel the old sparks of attraction but struggle to adapt to each other's worlds."
+      },
+      {
+            "title": "Society of the Snow",
+            "genres": [
+                  "Dramas",
+                  "International Movies"
+            ],
+            "year": 2024,
+            "rating": "R",
+            "duration": "145 min",
+            "country": "Spain",
+            "description": "Survivors of a 1972 plane crash in the remote Andes must rely on each other to survive extreme conditions."
+      },
+      {
+            "title": "Lift",
+            "genres": [
+                  "Action & Adventure",
+                  "Comedies",
+                  "Thrillers"
+            ],
+            "year": 2024,
+            "rating": "PG-13",
+            "duration": "106 min",
+            "country": "United States",
+            "description": "An international heist crew is recruited to pull off an impossible robbery mid-flight on a 777 passenger plane."
+      },
+      {
+            "title": "From the Ashes",
+            "genres": [
+                  "Dramas",
+                  "International Movies"
+            ],
+            "year": 2024,
+            "rating": "TV-14",
+            "duration": "92 min",
+            "country": "Saudi Arabia",
+            "description": "When a fire breaks out at a strict girls' school, chaos and buried secrets come to light."
+      },
+      {
+            "title": "Sixty Minutes",
+            "genres": [
+                  "Action & Adventure",
+                  "International Movies"
+            ],
+            "year": 2024,
+            "rating": "TV-MA",
+            "duration": "89 min",
+            "country": "Germany",
+            "description": "An MMA fighter races against the clock across Berlin to reach his daughter's birthday party before losing custody."
+      },
+      {
+            "title": "Badland Hunters",
+            "genres": [
+                  "Action & Adventure",
+                  "Sci-Fi & Fantasy",
+                  "International Movies"
+            ],
+            "year": 2024,
+            "rating": "TV-MA",
+            "duration": "107 min",
+            "country": "South Korea",
+            "description": "After a devastating earthquake turns Seoul into a lawless wasteland, a fearless hunter fights to rescue a kidnapped teenager."
+      },
+      {
+            "title": "Orion and the Dark",
+            "genres": [
+                  "Children & Family Movies",
+                  "Comedies"
+            ],
+            "year": 2024,
+            "rating": "TV-Y7",
+            "duration": "92 min",
+            "country": "United States",
+            "description": "A boy with an active imagination faces his fears on an unforgettable journey through the night with a new friend: Dark."
+      },
+      {
+            "title": "Code 8: Part II",
+            "genres": [
+                  "Action & Adventure",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2024,
+            "rating": "TV-MA",
+            "duration": "100 min",
+            "country": "Canada",
+            "description": "In a city where people with powers are heavily policed, an ex-con teams up with a drug lord to protect a teen from corrupt officers."
+      },
+      {
+            "title": "Spaceman",
+            "genres": [
+                  "Dramas",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2024,
+            "rating": "R",
+            "duration": "107 min",
+            "country": "United States",
+            "description": "Six months into a solitary research mission at the edge of the solar system, an astronaut finds help from a mysterious ancient creature."
+      },
+      {
+            "title": "Damsel",
+            "genres": [
+                  "Action & Adventure",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2024,
+            "rating": "PG-13",
+            "duration": "110 min",
+            "country": "United States",
+            "description": "A dutiful damsel agrees to marry a handsome prince, only to find the royal family intends to sacrifice her to repay an ancient debt."
+      },
+      {
+            "title": "Scoop",
+            "genres": [
+                  "Dramas"
+            ],
+            "year": 2024,
+            "rating": "TV-14",
+            "duration": "102 min",
+            "country": "United Kingdom",
+            "description": "A behind-the-scenes dramatization of how BBC Newsnight journalists secured Prince Andrew's infamous 2019 interview."
+      },
+      {
+            "title": "Rebel Moon – Part Two: The Scargiver",
+            "genres": [
+                  "Action & Adventure",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2024,
+            "rating": "PG-13",
+            "duration": "123 min",
+            "country": "United States",
+            "description": "Kora and her surviving warriors prepare to defend Veldt alongside its brave villagers against the forces of the Motherworld."
+      },
+      {
+            "title": "City Hunter",
+            "genres": [
+                  "Action & Adventure",
+                  "Comedies",
+                  "International Movies"
+            ],
+            "year": 2024,
+            "rating": "TV-MA",
+            "duration": "104 min",
+            "country": "Japan",
+            "description": "An expert marksman and hopeless playboy Ryo Saeba reluctantly teams up with his late partner's sister to investigate his death."
+      },
+      {
+            "title": "Honeymoonish",
+            "genres": [
+                  "Comedies",
+                  "Romantic Movies",
+                  "International Movies"
+            ],
+            "year": 2024,
+            "rating": "TV-14",
+            "duration": "100 min",
+            "country": "Kuwait",
+            "description": "Two newlyweds on their honeymoon quickly realize they have almost nothing in common—or perhaps opposites really do attract."
+      },
+      {
+            "title": "Atlas",
+            "genres": [
+                  "Action & Adventure",
+                  "Sci-Fi & Fantasy",
+                  "Thrillers"
+            ],
+            "year": 2024,
+            "rating": "PG-13",
+            "duration": "120 min",
+            "country": "United States",
+            "description": "A brilliant data analyst with a deep distrust of AI joins a mission to capture a renegade robot with whom she shares a mysterious past."
+      },
+      {
+            "title": "Under Paris",
+            "genres": [
+                  "Horror Movies",
+                  "Thrillers",
+                  "International Movies"
+            ],
+            "year": 2024,
+            "rating": "TV-MA",
+            "duration": "103 min",
+            "country": "France",
+            "description": "To save Paris from an international bloodbath, a grieving scientist is forced to face her tragic past when a giant shark appears in the Seine."
+      },
+      {
+            "title": "Hit Man",
+            "genres": [
+                  "Action & Adventure",
+                  "Comedies",
+                  "Romantic Movies"
+            ],
+            "year": 2024,
+            "rating": "R",
+            "duration": "115 min",
+            "country": "United States",
+            "description": "A mild-mannered professor moonlighting as a fake hit man for police stumbles into danger when he falls for a potential client."
+      },
+      {
+            "title": "Will & Harper",
+            "genres": [
+                  "Documentaries"
+            ],
+            "year": 2024,
+            "rating": "R",
+            "duration": "114 min",
+            "country": "United States",
+            "description": "When Will Ferrell's close friend Harper comes out as a trans woman, the pair embark on an intimate cross-country road trip."
+      },
+      {
+            "title": "The Killer",
+            "genres": [
+                  "Action & Adventure",
+                  "Thrillers",
+                  "Crime Movies"
+            ],
+            "year": 2023,
+            "rating": "R",
+            "duration": "118 min",
+            "country": "United States",
+            "description": "After a fateful near-miss, an assassin battles his employers and himself on an international manhunt he insists isn't personal."
+      },
+      {
+            "title": "Frankenstein",
+            "genres": [
+                  "Dramas",
+                  "Horror Movies",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2025,
+            "rating": "R",
+            "duration": "149 min",
+            "country": "United States",
+            "description": "Guillermo del Toro's gothic adaptation of Mary Shelley's classic tale of a brilliant scientist and the creature he brings to life."
+      },
+      {
+            "title": "Train Dreams",
+            "genres": [
+                  "Dramas"
+            ],
+            "year": 2025,
+            "rating": "PG-13",
+            "duration": "104 min",
+            "country": "United States",
+            "description": "A contemplative portrait of a logger and railroad worker navigating love, loss, and a rapidly changing American frontier."
+      },
+      {
+            "title": "K-Pop Demon Hunters",
+            "genres": [
+                  "Children & Family Movies",
+                  "Action & Adventure",
+                  "Comedies"
+            ],
+            "year": 2025,
+            "rating": "PG",
+            "duration": "99 min",
+            "country": "United States",
+            "description": "A world-famous K-pop girl group balances sold-out stadium tours with their secret identity as fearless demon hunters."
+      },
+      {
+            "title": "Wake Up Dead Man",
+            "genres": [
+                  "Mysteries",
+                  "Comedies",
+                  "Crime Movies"
+            ],
+            "year": 2025,
+            "rating": "PG-13",
+            "duration": "146 min",
+            "country": "United States",
+            "description": "Detective Benoit Blanc returns to unravel his most dangerous and personal murder mystery yet."
+      },
+      {
+            "title": "The Perfect Neighbor",
+            "genres": [
+                  "Documentaries",
+                  "Crime Movies"
+            ],
+            "year": 2025,
+            "rating": "R",
+            "duration": "96 min",
+            "country": "United States",
+            "description": "A gripping documentary examining a neighborhood dispute in Florida through real police bodycam footage."
+      },
+      {
+            "title": "People We Meet on Vacation",
+            "genres": [
+                  "Romantic Movies",
+                  "Comedies"
+            ],
+            "year": 2026,
+            "rating": "PG-13",
+            "duration": "117 min",
+            "country": "United States",
+            "description": "Two polar-opposite best friends who have taken every summer vacation together wonder if they might be meant for more."
+      },
+      {
+            "title": "The Rip",
+            "genres": [
+                  "Crime Movies",
+                  "Thrillers"
+            ],
+            "year": 2026,
+            "rating": "R",
+            "duration": "112 min",
+            "country": "United States",
+            "description": "Trust unravels among a team of Miami cops when they discover millions in hidden cash inside a derelict stash house."
+      },
+      {
+            "title": "War Machine",
+            "genres": [
+                  "Action & Adventure",
+                  "Sci-Fi & Fantasy"
+            ],
+            "year": 2026,
+            "rating": "R",
+            "duration": "109 min",
+            "country": "United States",
+            "description": "A high-stakes science-fiction action thriller pitting elite soldiers against an unstoppable mechanized threat."
+      },
+      {
+            "title": "Peaky Blinders: The Immortal Man",
+            "genres": [
+                  "Crime Movies",
+                  "Dramas"
+            ],
+            "year": 2026,
+            "rating": "R",
+            "duration": "114 min",
+            "country": "United Kingdom",
+            "description": "Tommy Shelby returns in a feature-length continuation of the acclaimed British crime saga."
+      },
+      {
+            "title": "Enola Holmes 3",
+            "genres": [
+                  "Action & Adventure",
+                  "Mysteries"
+            ],
+            "year": 2026,
+            "rating": "PG-13",
+            "duration": "108 min",
+            "country": "United Kingdom",
+            "description": "Teen sleuth Enola Holmes takes on a sprawling new mystery that tests her wits and alliances."
+      },
+      {
+            "title": "Swapped",
+            "genres": [
+                  "Children & Family Movies",
+                  "Comedies"
+            ],
+            "year": 2026,
+            "rating": "PG",
+            "duration": "101 min",
+            "country": "United States",
+            "description": "A tiny woodland creature and a majestic bird mysteriously swap bodies and must work together to survive."
+      },
+      {
+            "title": "Remarkably Bright Creatures",
+            "genres": [
+                  "Dramas",
+                  "Mysteries"
+            ],
+            "year": 2026,
+            "rating": "PG-13",
+            "duration": "113 min",
+            "country": "United States",
+            "description": "A widowed aquarium cleaner forms an extraordinary bond with a giant Pacific octopus who helps uncover a decades-old secret."
+      },
+      {
+            "title": "Apex",
+            "genres": [
+                  "Thrillers"
+            ],
+            "year": 2026,
+            "rating": "R",
+            "duration": "95 min",
+            "country": "United States",
+            "description": "A tense survival thriller following a lone climber hunted across unforgiving terrain."
+      },
+      {
+            "title": "From the Ashes: The Pit",
+            "genres": [
+                  "Dramas",
+                  "International Movies"
+            ],
+            "year": 2026,
+            "rating": "TV-MA",
+            "duration": "88 min",
+            "country": "Saudi Arabia",
+            "description": "Three young women find themselves trapped in an isolated pit in the desert, fighting to survive."
+      }
+];
+
+    let movies = [];
+    let pickedHistory = [];
+    let watchlist = [];
+    let currentMovie = null;
+    let toastTimer = null;
+    let spinTimer = null;
+    let activePosterToken = 0;
+    const posterCache = new Map();
+
+    const el = {
+      catalogStatus: document.getElementById("catalogStatus"),
+      openWatchlistBtn: document.getElementById("openWatchlistBtn"),
+      watchlistBadge: document.getElementById("watchlistBadge"),
+      syncCatalogBtn: document.getElementById("syncCatalogBtn"),
+      exportJsonBtn: document.getElementById("exportJsonBtn"),
+      importFileInput: document.getElementById("importFileInput"),
+      openAddModalBtn: document.getElementById("openAddModalBtn"),
+      categorySelect: document.getElementById("categorySelect"),
+      yearSelect: document.getElementById("yearSelect"),
+      durationSelect: document.getElementById("durationSelect"),
+      searchInput: document.getElementById("searchInput"),
+      avoidRepeatsToggle: document.getElementById("avoidRepeatsToggle"),
+      matchingCount: document.getElementById("matchingCount"),
+      clearFiltersBtn: document.getElementById("clearFiltersBtn"),
+      resetHistoryBtn: document.getElementById("resetHistoryBtn"),
+      pickMovieBtn: document.getElementById("pickMovieBtn"),
+      resultSection: document.getElementById("resultSection"),
+      resultBackdrop: document.getElementById("resultBackdrop"),
+      resultContent: document.getElementById("resultContent"),
+      emptyState: document.getElementById("emptyState"),
+      moviePosterImg: document.getElementById("moviePosterImg"),
+      moviePosterFallback: document.getElementById("moviePosterFallback"),
+      posterFallbackTitle: document.getElementById("posterFallbackTitle"),
+      posterFallbackStatus: document.getElementById("posterFallbackStatus"),
+      movieYearBadge: document.getElementById("movieYearBadge"),
+      movieRatingBadge: document.getElementById("movieRatingBadge"),
+      movieDurationBadge: document.getElementById("movieDurationBadge"),
+      movieTitle: document.getElementById("movieTitle"),
+      toggleWatchlistBtn: document.getElementById("toggleWatchlistBtn"),
+      watchlistBtnLabel: document.getElementById("watchlistBtnLabel"),
+      shareMovieBtn: document.getElementById("shareMovieBtn"),
+      netflixSearchLink: document.getElementById("netflixSearchLink"),
+      movieGenres: document.getElementById("movieGenres"),
+      movieDescription: document.getElementById("movieDescription"),
+      movieMeta: document.getElementById("movieMeta"),
+      historySection: document.getElementById("historySection"),
+      historyCount: document.getElementById("historyCount"),
+      historyList: document.getElementById("historyList"),
+      toastBanner: document.getElementById("toastBanner"),
+      watchlistModal: document.getElementById("watchlistModal"),
+      closeWatchlistBtn: document.getElementById("closeWatchlistBtn"),
+      watchlistItems: document.getElementById("watchlistItems"),
+      spinWatchlistBtn: document.getElementById("spinWatchlistBtn"),
+      clearWatchlistBtn: document.getElementById("clearWatchlistBtn"),
+      addMovieModal: document.getElementById("addMovieModal"),
+      closeAddModalBtn: document.getElementById("closeAddModalBtn"),
+      cancelAddModalBtn: document.getElementById("cancelAddModalBtn"),
+      addMovieForm: document.getElementById("addMovieForm"),
+      newTitleInput: document.getElementById("newTitleInput"),
+      newCategoryInput: document.getElementById("newCategoryInput"),
+      newYearInput: document.getElementById("newYearInput"),
+      newDescInput: document.getElementById("newDescInput"),
+    };
+
+    function showToast(message) {
+      el.toastBanner.textContent = message;
+      el.toastBanner.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toastBanner.classList.add("hidden");
+      }, 3400);
+    }
+
+    function safeStorageGet(key) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function safeStorageSet(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch {
+        // Ignore storage quota or sandbox restrictions
+      }
+    }
+
+    function parseDurationMinutes(durationStr) {
+      if (!durationStr) return null;
+      const m = String(durationStr).match(/(\d+)\s*min/i);
+      return m ? Number(m[1]) : null;
+    }
+
+    function isInYearRange(m) {
+      return m.year === null || (m.year >= MIN_YEAR && m.year <= MAX_YEAR);
+    }
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let field = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field);
+            field = "";
+          } else if (ch === '\r' && next === '\n') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    function parseNetflixCsvRows(csvText) {
+      const rows = parseCSV(csvText);
+      if (rows.length < 2) return [];
+
+      const headers = rows[0].map((h) => h.trim().toLowerCase());
+      const idx = {
+        type: headers.indexOf("type"),
+        title: headers.indexOf("title"),
+        year: headers.indexOf("release_year") !== -1 ? headers.indexOf("release_year") : headers.indexOf("year"),
+        listedIn: headers.indexOf("listed_in") !== -1 ? headers.indexOf("listed_in") : headers.indexOf("genre"),
+        rating: headers.indexOf("rating"),
+        duration: headers.indexOf("duration"),
+        country: headers.indexOf("country"),
+        description: headers.indexOf("description"),
+      };
+
+      if (idx.title === -1) return [];
+
+      const parsed = [];
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r || r.length === 0) continue;
+
+        if (idx.type !== -1) {
+          const typeVal = (r[idx.type] || "").trim().toLowerCase();
+          if (typeVal && typeVal !== "movie") continue;
+        }
+
+        const title = (r[idx.title] || "").trim();
+        if (!title) continue;
+
+        const yearNum = idx.year !== -1 ? parseInt((r[idx.year] || "").trim(), 10) : NaN;
+        const genreRaw = idx.listedIn !== -1 ? (r[idx.listedIn] || "") : "General";
+        const genres = genreRaw.split(",").map((g) => g.trim()).filter(Boolean);
+
+        parsed.push({
+          title,
+          genres: genres.length ? genres : ["General"],
+          year: Number.isFinite(yearNum) ? yearNum : null,
+          rating: idx.rating !== -1 ? (r[idx.rating] || "").trim() : "",
+          duration: idx.duration !== -1 ? (r[idx.duration] || "").trim() : "",
+          country: idx.country !== -1 ? (r[idx.country] || "").trim() : "",
+          description: idx.description !== -1 ? (r[idx.description] || "").trim() : "",
+        });
+      }
+      return parsed;
+    }
+
+    function populateCategoryDropdown() {
+      const prev = el.categorySelect.value;
+      const genreSet = new Set();
+      for (const m of movies) {
+        if (!isInYearRange(m)) continue;
+        for (const g of m.genres || []) {
+          if (g) genreSet.add(g);
+        }
+      }
+      const sortedGenres = Array.from(genreSet).sort((a, b) => a.localeCompare(b));
+
+      el.categorySelect.innerHTML = '<option value="">All Categories</option>';
+      for (const g of sortedGenres) {
+        const opt = document.createElement("option");
+        opt.value = g;
+        opt.textContent = g;
+        el.categorySelect.appendChild(opt);
+      }
+      if (prev && genreSet.has(prev)) {
+        el.categorySelect.value = prev;
+      }
+    }
+
+    function populateYearDropdown() {
+      const prev = el.yearSelect.value;
+      const selectedGenre = el.categorySelect.value;
+      const yearSet = new Set();
+
+      for (const m of movies) {
+        if (!isInYearRange(m)) continue;
+        if (selectedGenre && !(m.genres || []).includes(selectedGenre)) continue;
+        if (m.year) yearSet.add(String(m.year));
+      }
+
+      const sortedYears = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+      el.yearSelect.innerHTML = `<option value="">Any Year (${MIN_YEAR}–${MAX_YEAR})</option>`;
+      for (const y of sortedYears) {
+        const opt = document.createElement("option");
+        opt.value = y;
+        opt.textContent = y;
+        el.yearSelect.appendChild(opt);
+      }
+      if (prev && yearSet.has(prev)) {
+        el.yearSelect.value = prev;
+      }
+    }
+
+    function getFilteredMovies() {
+      const selectedGenre = el.categorySelect.value;
+      const selectedYear = el.yearSelect.value ? Number(el.yearSelect.value) : null;
+      const selectedDuration = el.durationSelect.value;
+      const query = el.searchInput.value.trim().toLowerCase();
+
+      return movies.filter((m) => {
+        if (!isInYearRange(m)) return false;
+        if (selectedGenre && !(m.genres || []).includes(selectedGenre)) return false;
+        if (selectedYear !== null && m.year !== selectedYear) return false;
+        if (selectedDuration) {
+          const mins = parseDurationMinutes(m.duration);
+          if (mins === null) return false;
+          if (selectedDuration === "short" && mins >= 95) return false;
+          if (selectedDuration === "medium" && (mins < 95 || mins > 125)) return false;
+          if (selectedDuration === "long" && mins <= 125) return false;
+        }
+        if (query) {
+          const hay = `${m.title} ${m.description || ""} ${m.country || ""} ${(m.genres || []).join(" ")}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+    }
+
+    function updateMatchingCount() {
+      const count = getFilteredMovies().length;
+      const inRangeTotal = movies.filter(isInYearRange).length;
+      el.matchingCount.textContent = `${count.toLocaleString()} matching movie${count === 1 ? "" : "s"}`;
+      el.catalogStatus.textContent = `${inRangeTotal.toLocaleString()} Netflix movies (${MIN_YEAR}–${MAX_YEAR})`;
+    }
+
+    function updateWatchlistUI() {
+      el.watchlistBadge.textContent = String(watchlist.length);
+      if (currentMovie) {
+        const saved = watchlist.some((m) => m.title === currentMovie.title);
+        el.watchlistBtnLabel.textContent = saved ? "✓ In Watchlist" : "+ Watchlist";
+        el.toggleWatchlistBtn.className = saved
+          ? "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-[#E50914]/20 text-[#ff6b72] border border-[#E50914]/40 transition cursor-pointer"
+          : "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-zinc-800/90 hover:bg-zinc-700 text-white border border-white/15 transition cursor-pointer";
+      }
+
+      el.watchlistItems.innerHTML = "";
+      if (!watchlist.length) {
+        el.watchlistItems.innerHTML = '<p class="text-sm text-zinc-400 text-center py-6">Your watchlist is empty. Save movies you want to watch later!</p>';
+        return;
+      }
+
+      for (const item of watchlist) {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between gap-3 p-3 rounded-xl bg-zinc-900/80 border border-white/10";
+
+        const info = document.createElement("button");
+        info.type = "button";
+        info.className = "text-left flex-1 min-w-0 cursor-pointer";
+        info.innerHTML = `<p class="text-sm font-bold text-white truncate"></p><p class="text-xs text-zinc-400"></p>`;
+        info.querySelector("p:first-child").textContent = item.title;
+        info.querySelector("p:last-child").textContent = `${item.year || "N/A"} • ${(item.genres || []).slice(0, 2).join(", ")}`;
+        info.addEventListener("click", () => {
+          displayMovie(item);
+          closeWatchlistModal();
+        });
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "px-2.5 py-1 rounded-lg text-xs font-semibold bg-zinc-800 hover:bg-red-900/60 text-zinc-300 hover:text-white transition cursor-pointer";
+        removeBtn.textContent = "Remove";
+        removeBtn.addEventListener("click", () => {
+          watchlist = watchlist.filter((m) => m.title !== item.title);
+          safeStorageSet(STORAGE_KEY_WATCHLIST, watchlist);
+          updateWatchlistUI();
+        });
+
+        row.appendChild(info);
+        row.appendChild(removeBtn);
+        el.watchlistItems.appendChild(row);
+      }
+    }
+
+    function renderHistory() {
+      if (!pickedHistory.length) {
+        el.historySection.classList.add("hidden");
+        return;
+      }
+      el.historySection.classList.remove("hidden");
+      el.historyCount.textContent = `${pickedHistory.length} picked`;
+      el.historyList.innerHTML = "";
+
+      const recent = pickedHistory.slice(-12).reverse();
+      for (const title of recent) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "px-2.5 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 border border-white/10 text-xs text-zinc-200 transition cursor-pointer";
+        chip.textContent = title;
+        chip.addEventListener("click", () => {
+          const found = movies.find((m) => m.title === title);
+          if (found) displayMovie(found);
+        });
+        el.historyList.appendChild(chip);
+      }
+    }
+
+    function displayMovie(movie) {
+      currentMovie = movie;
+      el.emptyState.classList.add("hidden");
+      el.resultSection.classList.remove("hidden");
+      el.resultContent.classList.remove("animate-reveal");
+      void el.resultContent.offsetWidth;
+      el.resultContent.classList.add("animate-reveal");
+
+      el.movieTitle.textContent = movie.title;
+      el.movieYearBadge.textContent = movie.year ? String(movie.year) : "Year N/A";
+
+      if (movie.rating) {
+        el.movieRatingBadge.textContent = movie.rating;
+        el.movieRatingBadge.classList.remove("hidden");
+      } else {
+        el.movieRatingBadge.classList.add("hidden");
+      }
+
+      if (movie.duration) {
+        el.movieDurationBadge.textContent = movie.duration;
+        el.movieDurationBadge.classList.remove("hidden");
+      } else {
+        el.movieDurationBadge.classList.add("hidden");
+      }
+
+      el.movieGenres.innerHTML = "";
+      for (const g of movie.genres || []) {
+        const badge = document.createElement("span");
+        badge.className = "px-2.5 py-1 rounded-md bg-[#E50914]/15 text-[#ff6b72] border border-[#E50914]/30 text-xs font-semibold";
+        badge.textContent = g;
+        el.movieGenres.appendChild(badge);
+      }
+
+      el.movieDescription.textContent = movie.description || "No description available for this movie.";
+      el.movieMeta.textContent = movie.country ? `Country: ${movie.country}` : "";
+      el.netflixSearchLink.href = `https://www.netflix.com/search?q=${encodeURIComponent(movie.title)}`;
+
+      updateWatchlistUI();
+      loadMoviePoster(movie);
+    }
+
+    async function fetchWikiSummaryImage(pageTitle) {
+      try {
+        const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pageTitle.replace(/ /g, "_"))}`;
+        const resp = await fetch(url);
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        return data.originalimage?.source || data.thumbnail?.source || null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function resolvePosterUrl(movie) {
+      const cacheKey = `${movie.title}::${movie.year || ""}`;
+      if (posterCache.has(cacheKey)) {
+        return posterCache.get(cacheKey);
+      }
+
+      const candidates = [];
+      if (movie.year) candidates.push(`${movie.title} (${movie.year} film)`);
+      candidates.push(`${movie.title} (film)`);
+      candidates.push(movie.title);
+
+      for (const candidate of candidates) {
+        const imgUrl = await fetchWikiSummaryImage(candidate);
+        if (imgUrl) {
+          posterCache.set(cacheKey, imgUrl);
+          return imgUrl;
+        }
+      }
+
+      try {
+        const q = `${movie.title} ${movie.year || ""} film`.trim();
+        const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&format=json&origin=*&srlimit=1`;
+        const resp = await fetch(searchUrl);
+        if (resp.ok) {
+          const data = await resp.json();
+          const hitTitle = data?.query?.search?.[0]?.title;
+          if (hitTitle) {
+            const imgUrl = await fetchWikiSummaryImage(hitTitle);
+            if (imgUrl) {
+              posterCache.set(cacheKey, imgUrl);
+              return imgUrl;
+            }
+          }
+        }
+      } catch {
+        // Ignore search errors and keep fallback
+      }
+
+      posterCache.set(cacheKey, null);
+      return null;
+    }
+
+    async function loadMoviePoster(movie) {
+      const token = ++activePosterToken;
+      el.moviePosterImg.classList.add("hidden");
+      el.moviePosterImg.removeAttribute("src");
+      el.resultBackdrop.style.backgroundImage = "";
+      el.moviePosterFallback.classList.remove("hidden");
+      el.posterFallbackTitle.textContent = movie.title;
+      el.posterFallbackStatus.textContent = "Loading poster...";
+
+      const posterUrl = await resolvePosterUrl(movie);
+      if (token !== activePosterToken) return;
+
+      if (!posterUrl) {
+        el.posterFallbackStatus.textContent = movie.year ? `${movie.year}` : "Poster unavailable";
+        return;
+      }
+
+      el.moviePosterImg.onload = () => {
+        if (token !== activePosterToken) return;
+        el.moviePosterFallback.classList.add("hidden");
+        el.moviePosterImg.classList.remove("hidden");
+        el.resultBackdrop.style.backgroundImage = `url('${posterUrl}')`;
+      };
+      el.moviePosterImg.onerror = () => {
+        if (token !== activePosterToken) return;
+        el.moviePosterImg.classList.add("hidden");
+        el.moviePosterFallback.classList.remove("hidden");
+        el.resultBackdrop.style.backgroundImage = "";
+        el.posterFallbackStatus.textContent = movie.year ? `${movie.year}` : "Poster unavailable";
+      };
+      el.moviePosterImg.alt = `${movie.title} poster`;
+      el.moviePosterImg.src = posterUrl;
+    }
+
+    function pickRandomMovie() {
+      const candidates = getFilteredMovies();
+      if (!candidates.length) {
+        showToast("No movies match your active filters.");
+        return;
+      }
+
+      let pool = candidates;
+      if (el.avoidRepeatsToggle.checked) {
+        const historySet = new Set(pickedHistory);
+        const unpicked = candidates.filter((m) => !historySet.has(m.title));
+        if (unpicked.length > 0) {
+          pool = unpicked;
+        } else {
+          showToast("All matching movies were already picked—cycling again.");
+        }
+      }
+
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+      clearInterval(spinTimer);
+      el.pickMovieBtn.disabled = true;
+      let ticks = 0;
+      spinTimer = setInterval(() => {
+        const teaser = pool[Math.floor(Math.random() * pool.length)];
+        el.pickMovieBtn.textContent = `Spinning... ${teaser.title.slice(0, 18)}`;
+        ticks++;
+        if (ticks >= 5) {
+          clearInterval(spinTimer);
+          el.pickMovieBtn.disabled = false;
+          el.pickMovieBtn.textContent = "Pick Random Movie";
+
+          pickedHistory.push(chosen.title);
+          if (pickedHistory.length > 500) {
+            pickedHistory = pickedHistory.slice(-500);
+          }
+          safeStorageSet(STORAGE_KEY_HISTORY, pickedHistory);
+          displayMovie(chosen);
+          renderHistory();
+        }
+      }, 65);
+    }
+
+    async function syncPublicCatalog(silent = false) {
+      el.syncCatalogBtn.disabled = true;
+      el.syncCatalogBtn.textContent = "Loading...";
+      try {
+        const resp = await fetch(DATASET_URL);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const csvText = await resp.text();
+        const parsed = parseNetflixCsvRows(csvText);
+        if (parsed.length < 100) throw new Error("Unexpected dataset format.");
+
+        const merged = [...STARTER_MOVIES];
+        const existingTitles = new Set(merged.map((m) => m.title.toLowerCase()));
+        for (const item of parsed) {
+          if (!existingTitles.has(item.title.toLowerCase())) {
+            merged.push(item);
+            existingTitles.add(item.title.toLowerCase());
+          }
+        }
+        movies = merged;
+        safeStorageSet(STORAGE_KEY_MOVIES, movies);
+        populateCategoryDropdown();
+        populateYearDropdown();
+        updateMatchingCount();
+        showToast(`Loaded ${movies.length.toLocaleString()} real Netflix movies!`);
+      } catch {
+        if (!silent) {
+          showToast("Could not fetch online catalog. Using local list.");
+        }
+      } finally {
+        el.syncCatalogBtn.disabled = false;
+        el.syncCatalogBtn.textContent = "Load 5,000+ Movies";
+      }
+    }
+
+    function exportCatalogJson() {
+      const filtered = movies.filter(isInYearRange);
+      if (!filtered.length) {
+        showToast("No movies available in the 1999–2026 range to export.");
+        return;
+      }
+      const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `netflix_movies_${MIN_YEAR}_${MAX_YEAR}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${filtered.length.toLocaleString()} movies (${MIN_YEAR}–${MAX_YEAR}) as JSON!`);
+    }
+
+    function handleFileImport(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const text = String(reader.result || "");
+          const ext = file.name.split(".").pop().toLowerCase();
+          let imported = [];
+
+          if (ext === "json") {
+            const data = JSON.parse(text);
+            if (!Array.isArray(data)) throw new Error("Invalid JSON array");
+            imported = data
+              .map((item) => {
+                if (typeof item === "string") {
+                  return { title: item.trim(), genres: ["General"], year: null, rating: "", duration: "", country: "", description: "" };
+                }
+                const g = Array.isArray(item.genres)
+                  ? item.genres
+                  : String(item.genre || item.listed_in || "General").split(",").map((s) => s.trim()).filter(Boolean);
+                return {
+                  title: String(item.title || "").trim(),
+                  genres: g.length ? g : ["General"],
+                  year: Number.isFinite(Number(item.year || item.release_year)) ? Number(item.year || item.release_year) : null,
+                  rating: String(item.rating || ""),
+                  duration: String(item.duration || ""),
+                  country: String(item.country || ""),
+                  description: String(item.description || ""),
+                };
+              })
+              .filter((m) => m.title);
+          } else if (ext === "csv") {
+            imported = parseNetflixCsvRows(text);
+          } else {
+            imported = text
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter((line) => line && !line.startsWith("#"))
+              .map((title) => ({ title, genres: ["General"], year: null, rating: "", duration: "", country: "", description: "" }));
+          }
+
+          if (!imported.length) {
+            showToast("No valid movies found in the selected file.");
+            return;
+          }
+
+          movies = imported;
+          safeStorageSet(STORAGE_KEY_MOVIES, movies);
+          populateCategoryDropdown();
+          populateYearDropdown();
+          updateMatchingCount();
+          showToast(`Imported ${movies.length.toLocaleString()} movies from ${file.name}.`);
+        } catch {
+          showToast("Failed to parse file. Check CSV/JSON format.");
+        } finally {
+          el.importFileInput.value = "";
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function copyCurrentPick() {
+      if (!currentMovie) return;
+      const shareText = `🎬 Tonight's Netflix Pick: ${currentMovie.title} (${currentMovie.year || "N/A"})\nhttps://www.netflix.com/search?q=${encodeURIComponent(currentMovie.title)}`;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareText).then(
+          () => showToast("Copied movie pick to clipboard!"),
+          () => fallbackCopy(shareText)
+        );
+      } else {
+        fallbackCopy(shareText);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("Copied movie pick to clipboard!");
+      } catch {
+        showToast("Could not copy automatically.");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function openWatchlistModal() {
+      updateWatchlistUI();
+      el.watchlistModal.classList.remove("hidden");
+      el.watchlistModal.classList.add("flex");
+    }
+
+    function closeWatchlistModal() {
+      el.watchlistModal.classList.add("hidden");
+      el.watchlistModal.classList.remove("flex");
+    }
+
+    function openAddModal() {
+      el.addMovieModal.classList.remove("hidden");
+      el.addMovieModal.classList.add("flex");
+      el.newTitleInput.focus();
+    }
+
+    function closeAddModal() {
+      el.addMovieModal.classList.add("hidden");
+      el.addMovieModal.classList.remove("flex");
+      el.addMovieForm.reset();
+    }
+
+    function handleAddMovie(event) {
+      event.preventDefault();
+      const title = el.newTitleInput.value.trim();
+      const category = el.newCategoryInput.value.trim() || "General";
+      const year = Number(el.newYearInput.value);
+      const description = el.newDescInput.value.trim();
+
+      if (!title || !Number.isFinite(year)) return;
+
+      const newMovie = {
+        title,
+        genres: [category],
+        year,
+        rating: "",
+        duration: "",
+        country: "",
+        description,
+      };
+
+      movies.unshift(newMovie);
+      safeStorageSet(STORAGE_KEY_MOVIES, movies);
+      populateCategoryDropdown();
+      populateYearDropdown();
+      updateMatchingCount();
+      closeAddModal();
+      displayMovie(newMovie);
+      showToast(`Added "${title}" (${year}) to your catalog.`);
+    }
+
+    function init() {
+      const cachedMovies = safeStorageGet(STORAGE_KEY_MOVIES);
+      const cachedHistory = safeStorageGet(STORAGE_KEY_HISTORY);
+      const cachedWatchlist = safeStorageGet(STORAGE_KEY_WATCHLIST);
+
+      movies = Array.isArray(cachedMovies) && cachedMovies.length > 0 ? cachedMovies : [...STARTER_MOVIES];
+      pickedHistory = Array.isArray(cachedHistory) ? cachedHistory : [];
+      watchlist = Array.isArray(cachedWatchlist) ? cachedWatchlist : [];
+
+      populateCategoryDropdown();
+      populateYearDropdown();
+      updateMatchingCount();
+      updateWatchlistUI();
+      renderHistory();
+
+      el.categorySelect.addEventListener("change", () => {
+        populateYearDropdown();
+        updateMatchingCount();
+      });
+      el.yearSelect.addEventListener("change", updateMatchingCount);
+      el.durationSelect.addEventListener("change", updateMatchingCount);
+      el.searchInput.addEventListener("input", updateMatchingCount);
+
+      el.clearFiltersBtn.addEventListener("click", () => {
+        el.categorySelect.value = "";
+        populateYearDropdown();
+        el.yearSelect.value = "";
+        el.durationSelect.value = "";
+        el.searchInput.value = "";
+        updateMatchingCount();
+        showToast("Filters cleared.");
+      });
+
+      el.pickMovieBtn.addEventListener("click", pickRandomMovie);
+      el.syncCatalogBtn.addEventListener("click", () => syncPublicCatalog(false));
+      el.exportJsonBtn.addEventListener("click", exportCatalogJson);
+      el.importFileInput.addEventListener("change", handleFileImport);
+      el.resetHistoryBtn.addEventListener("click", () => {
+        pickedHistory = [];
+        safeStorageSet(STORAGE_KEY_HISTORY, []);
+        renderHistory();
+        showToast("Pick history cleared.");
+      });
+
+      el.toggleWatchlistBtn.addEventListener("click", () => {
+        if (!currentMovie) return;
+        const exists = watchlist.some((m) => m.title === currentMovie.title);
+        if (exists) {
+          watchlist = watchlist.filter((m) => m.title !== currentMovie.title);
+          showToast(`Removed "${currentMovie.title}" from Watchlist.`);
+        } else {
+          watchlist.unshift(currentMovie);
+          showToast(`Saved "${currentMovie.title}" to Watchlist!`);
+        }
+        safeStorageSet(STORAGE_KEY_WATCHLIST, watchlist);
+        updateWatchlistUI();
+      });
+
+      el.shareMovieBtn.addEventListener("click", copyCurrentPick);
+
+      document.querySelectorAll(".mood-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mood = btn.getAttribute("data-mood");
+          const options = Array.from(el.categorySelect.options).map((o) => o.value);
+          if (options.includes(mood)) {
+            el.categorySelect.value = mood;
+            populateYearDropdown();
+            updateMatchingCount();
+            pickRandomMovie();
+          } else {
+            showToast(`Load the 5,000+ catalog first for "${mood}".`);
+          }
+        });
+      });
+
+      el.openWatchlistBtn.addEventListener("click", openWatchlistModal);
+      el.closeWatchlistBtn.addEventListener("click", closeWatchlistModal);
+      el.watchlistModal.addEventListener("click", (e) => {
+        if (e.target === el.watchlistModal) closeWatchlistModal();
+      });
+      el.spinWatchlistBtn.addEventListener("click", () => {
+        if (!watchlist.length) {
+          showToast("Your watchlist is empty.");
+          return;
+        }
+        const pick = watchlist[Math.floor(Math.random() * watchlist.length)];
+        displayMovie(pick);
+        closeWatchlistModal();
+      });
+      el.clearWatchlistBtn.addEventListener("click", () => {
+        watchlist = [];
+        safeStorageSet(STORAGE_KEY_WATCHLIST, []);
+        updateWatchlistUI();
+        showToast("Watchlist cleared.");
+      });
+
+      el.openAddModalBtn.addEventListener("click", openAddModal);
+      el.closeAddModalBtn.addEventListener("click", closeAddModal);
+      el.cancelAddModalBtn.addEventListener("click", closeAddModal);
+      el.addMovieModal.addEventListener("click", (e) => {
+        if (e.target === el.addMovieModal) closeAddModal();
+      });
+      el.addMovieForm.addEventListener("submit", handleAddMovie);
+
+      document.addEventListener("keydown", (e) => {
+        if (e.code !== "Space") return;
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        if (tag === "input" || tag === "textarea" || tag === "select" || tag === "button") return;
+        e.preventDefault();
+        pickRandomMovie();
+      });
+
+      if (movies.length <= STARTER_MOVIES.length) {
+        syncPublicCatalog(true);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
