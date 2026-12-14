@@ -326,6 +326,28 @@
 
   <script>
     const DATASET_URL = "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2021/2021-04-20/netflix_titles.csv";
+    const TMDB_API_KEY = "17b94d91ca31a53c21556d64f2b66e48";
+    const TMDB_REGION = "EG";
+    const TMDB_GENRES = {
+      28: "Action & Adventure",
+      12: "Action & Adventure",
+      16: "Children & Family Movies",
+      35: "Comedies",
+      80: "Crime Movies",
+      99: "Documentaries",
+      18: "Dramas",
+      10751: "Children & Family Movies",
+      14: "Sci-Fi & Fantasy",
+      36: "Dramas",
+      27: "Horror Movies",
+      10402: "Music & Musicals",
+      9648: "Mysteries",
+      10749: "Romantic Movies",
+      878: "Sci-Fi & Fantasy",
+      53: "Thrillers",
+      10752: "Action & Adventure",
+      37: "Action & Adventure"
+    };
     const STORAGE_KEY_MOVIES = "netflix_picker_movies_v1";
     const STORAGE_KEY_HISTORY = "netflix_picker_history_v1";
     const STORAGE_KEY_WATCHLIST = "netflix_picker_watchlist_v1";
@@ -1189,24 +1211,14 @@
 
     function populateYearDropdown() {
       const prev = el.yearSelect.value;
-      const selectedGenre = el.categorySelect.value;
-      const yearSet = new Set();
-
-      for (const m of movies) {
-        if (!isInYearRange(m)) continue;
-        if (selectedGenre && !(m.genres || []).includes(selectedGenre)) continue;
-        if (m.year) yearSet.add(String(m.year));
-      }
-
-      const sortedYears = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
       el.yearSelect.innerHTML = `<option value="">Any Year (${MIN_YEAR}–${MAX_YEAR})</option>`;
-      for (const y of sortedYears) {
+      for (let y = MAX_YEAR; y >= MIN_YEAR; y--) {
         const opt = document.createElement("option");
-        opt.value = y;
-        opt.textContent = y;
+        opt.value = String(y);
+        opt.textContent = String(y);
         el.yearSelect.appendChild(opt);
       }
-      if (prev && yearSet.has(prev)) {
+      if (prev && Number(prev) >= MIN_YEAR && Number(prev) <= MAX_YEAR) {
         el.yearSelect.value = prev;
       }
     }
@@ -1366,10 +1378,32 @@
       }
     }
 
+    async function fetchTmdbPoster(movie) {
+      if (!TMDB_API_KEY) return null;
+      try {
+        const yearParam = movie.year ? `&year=${encodeURIComponent(movie.year)}` : "";
+        const url = `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(TMDB_API_KEY)}&query=${encodeURIComponent(movie.title)}${yearParam}`;
+        const resp = await fetch(url);
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        const hit = data?.results?.find((r) => r.poster_path);
+        return hit ? `https://image.tmdb.org/t/p/w500${hit.poster_path}` : null;
+      } catch {
+        return null;
+      }
+    }
+
     async function resolvePosterUrl(movie) {
+      if (movie.posterUrl) return movie.posterUrl;
       const cacheKey = `${movie.title}::${movie.year || ""}`;
       if (posterCache.has(cacheKey)) {
         return posterCache.get(cacheKey);
+      }
+
+      const tmdbPoster = await fetchTmdbPoster(movie);
+      if (tmdbPoster) {
+        posterCache.set(cacheKey, tmdbPoster);
+        return tmdbPoster;
       }
 
       const candidates = [];
@@ -1442,8 +1476,61 @@
       el.moviePosterImg.src = posterUrl;
     }
 
-    function pickRandomMovie() {
-      const candidates = getFilteredMovies();
+    async function fetchTmdbForFilters(genreName, yearVal) {
+      if (!TMDB_API_KEY) return [];
+      const reverseGenre = Object.entries(TMDB_GENRES).find(([, name]) => name === genreName)?.[0];
+      const genreParam = reverseGenre ? `&with_genres=${reverseGenre}` : "";
+      const yearParam = yearVal ? `&primary_release_year=${yearVal}` : `&primary_release_date.gte=${MIN_YEAR}-01-01&primary_release_date.lte=${MAX_YEAR}-12-31`;
+      try {
+        const url = `https://api.themoviedb.org/3/discover/movie?api_key=${encodeURIComponent(TMDB_API_KEY)}&with_watch_providers=8&watch_region=${TMDB_REGION}${yearParam}${genreParam}&sort_by=popularity.desc&page=1`;
+        const resp = await fetch(url);
+        if (!resp.ok) return [];
+        const data = await resp.json();
+        const fetched = [];
+        for (const item of data.results || []) {
+          if (!item.title) continue;
+          const y = item.release_date ? parseInt(item.release_date.slice(0, 4), 10) : null;
+          const mappedGenres = Array.from(new Set((item.genre_ids || []).map((id) => TMDB_GENRES[id]).filter(Boolean)));
+          fetched.push({
+            title: item.title,
+            genres: mappedGenres.length ? mappedGenres : [genreName || "General"],
+            year: Number.isFinite(y) ? y : yearVal,
+            rating: item.vote_average ? `TMDB ${item.vote_average.toFixed(1)}/10` : "",
+            duration: "",
+            country: TMDB_REGION,
+            description: item.overview || "",
+            posterUrl: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : ""
+          });
+        }
+        return fetched;
+      } catch {
+        return [];
+      }
+    }
+
+    async function pickRandomMovie() {
+      let candidates = getFilteredMovies();
+      if (!candidates.length && TMDB_API_KEY) {
+        const selectedGenre = el.categorySelect.value || null;
+        const selectedYear = el.yearSelect.value ? Number(el.yearSelect.value) : null;
+        el.pickMovieBtn.disabled = true;
+        el.pickMovieBtn.textContent = "Searching TMDB...";
+        const liveMatches = await fetchTmdbForFilters(selectedGenre, selectedYear);
+        el.pickMovieBtn.disabled = false;
+        el.pickMovieBtn.textContent = "Pick Random Movie";
+        if (liveMatches.length) {
+          const existing = new Set(movies.map((m) => m.title.toLowerCase()));
+          for (const item of liveMatches) {
+            if (!existing.has(item.title.toLowerCase())) {
+              movies.push(item);
+              existing.add(item.title.toLowerCase());
+            }
+          }
+          safeStorageSet(STORAGE_KEY_MOVIES, movies);
+          updateMatchingCount();
+          candidates = getFilteredMovies();
+        }
+      }
       if (!candidates.length) {
         showToast("No movies match your active filters.");
         return;
@@ -1485,22 +1572,57 @@
       }, 65);
     }
 
+    async function fetchTmdbNetflixMovies(pages = 10) {
+      if (!TMDB_API_KEY) return [];
+      const collected = [];
+      for (let p = 1; p <= pages; p++) {
+        try {
+          const url = `https://api.themoviedb.org/3/discover/movie?api_key=${encodeURIComponent(TMDB_API_KEY)}&with_watch_providers=8&watch_region=${TMDB_REGION}&primary_release_date.gte=${MIN_YEAR}-01-01&primary_release_date.lte=${MAX_YEAR}-12-31&sort_by=popularity.desc&page=${p}`;
+          const resp = await fetch(url);
+          if (!resp.ok) break;
+          const data = await resp.json();
+          for (const item of data.results || []) {
+            if (!item.title) continue;
+            const year = item.release_date ? parseInt(item.release_date.slice(0, 4), 10) : null;
+            const mappedGenres = Array.from(new Set((item.genre_ids || []).map((id) => TMDB_GENRES[id]).filter(Boolean)));
+            collected.push({
+              title: item.title,
+              genres: mappedGenres.length ? mappedGenres : ["General"],
+              year: Number.isFinite(year) ? year : null,
+              rating: item.vote_average ? `TMDB ${item.vote_average.toFixed(1)}/10` : "",
+              duration: "",
+              country: TMDB_REGION,
+              description: item.overview || "",
+              posterUrl: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : ""
+            });
+          }
+        } catch {
+          break;
+        }
+      }
+      return collected;
+    }
+
     async function syncPublicCatalog(silent = false) {
       el.syncCatalogBtn.disabled = true;
       el.syncCatalogBtn.textContent = "Loading...";
       try {
-        const resp = await fetch(DATASET_URL);
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const csvText = await resp.text();
+        const [csvResp, tmdbList] = await Promise.all([
+          fetch(DATASET_URL),
+          fetchTmdbNetflixMovies(10),
+        ]);
+        if (!csvResp.ok) throw new Error(`HTTP ${csvResp.status}`);
+        const csvText = await csvResp.text();
         const parsed = parseNetflixCsvRows(csvText);
         if (parsed.length < 100) throw new Error("Unexpected dataset format.");
 
-        const merged = [...STARTER_MOVIES];
-        const existingTitles = new Set(merged.map((m) => m.title.toLowerCase()));
-        for (const item of parsed) {
-          if (!existingTitles.has(item.title.toLowerCase())) {
+        const merged = [];
+        const existingTitles = new Set();
+        for (const item of [...tmdbList, ...STARTER_MOVIES, ...parsed]) {
+          const key = item.title.toLowerCase();
+          if (!existingTitles.has(key)) {
             merged.push(item);
-            existingTitles.add(item.title.toLowerCase());
+            existingTitles.add(key);
           }
         }
         movies = merged;
@@ -1508,7 +1630,7 @@
         populateCategoryDropdown();
         populateYearDropdown();
         updateMatchingCount();
-        showToast(`Loaded ${movies.length.toLocaleString()} real Netflix movies!`);
+        showToast(`Loaded ${movies.length.toLocaleString()} Netflix movies (TMDB + Catalog)!`);
       } catch {
         if (!silent) {
           showToast("Could not fetch online catalog. Using local list.");
