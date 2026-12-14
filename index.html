@@ -1476,41 +1476,84 @@
       el.moviePosterImg.src = posterUrl;
     }
 
+    function mapTmdbResults(results, fallbackGenre = null, fallbackYear = null, regionLabel = TMDB_REGION) {
+      const mapped = [];
+      for (const item of results || []) {
+        if (!item.title) continue;
+        const y = item.release_date ? parseInt(item.release_date.slice(0, 4), 10) : null;
+        const mappedGenres = Array.from(new Set((item.genre_ids || []).map((id) => TMDB_GENRES[id]).filter(Boolean)));
+        mapped.push({
+          title: item.title,
+          genres: mappedGenres.length ? mappedGenres : [fallbackGenre || "General"],
+          year: Number.isFinite(y) ? y : fallbackYear,
+          rating: item.vote_average ? `TMDB ${item.vote_average.toFixed(1)}/10` : "",
+          duration: "",
+          country: regionLabel,
+          description: item.overview || "",
+          posterUrl: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : ""
+        });
+      }
+      return mapped;
+    }
+
     async function fetchTmdbForFilters(genreName, yearVal) {
       if (!TMDB_API_KEY) return [];
       const reverseGenre = Object.entries(TMDB_GENRES).find(([, name]) => name === genreName)?.[0];
       const genreParam = reverseGenre ? `&with_genres=${reverseGenre}` : "";
       const yearParam = yearVal ? `&primary_release_year=${yearVal}` : `&primary_release_date.gte=${MIN_YEAR}-01-01&primary_release_date.lte=${MAX_YEAR}-12-31`;
-      try {
-        const url = `https://api.themoviedb.org/3/discover/movie?api_key=${encodeURIComponent(TMDB_API_KEY)}&with_watch_providers=8&watch_region=${TMDB_REGION}${yearParam}${genreParam}&sort_by=popularity.desc&page=1`;
-        const resp = await fetch(url);
-        if (!resp.ok) return [];
-        const data = await resp.json();
-        const fetched = [];
-        for (const item of data.results || []) {
-          if (!item.title) continue;
-          const y = item.release_date ? parseInt(item.release_date.slice(0, 4), 10) : null;
-          const mappedGenres = Array.from(new Set((item.genre_ids || []).map((id) => TMDB_GENRES[id]).filter(Boolean)));
-          fetched.push({
-            title: item.title,
-            genres: mappedGenres.length ? mappedGenres : [genreName || "General"],
-            year: Number.isFinite(y) ? y : yearVal,
-            rating: item.vote_average ? `TMDB ${item.vote_average.toFixed(1)}/10` : "",
-            duration: "",
-            country: TMDB_REGION,
-            description: item.overview || "",
-            posterUrl: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : ""
-          });
+
+      const queries = [
+        { params: `api_key=${encodeURIComponent(TMDB_API_KEY)}&with_watch_providers=8&watch_region=${TMDB_REGION}${yearParam}${genreParam}&sort_by=popularity.desc`, region: TMDB_REGION },
+        { params: `api_key=${encodeURIComponent(TMDB_API_KEY)}&with_watch_providers=8&watch_region=US${yearParam}${genreParam}&sort_by=popularity.desc`, region: "US" },
+        { params: `api_key=${encodeURIComponent(TMDB_API_KEY)}${yearParam}${genreParam}&sort_by=popularity.desc`, region: "Global" }
+      ];
+
+      for (const q of queries) {
+        try {
+          const resp1 = await fetch(`https://api.themoviedb.org/3/discover/movie?${q.params}&page=1`);
+          if (!resp1.ok) {
+            if (resp1.status === 401) {
+              showToast("TMDB API key rejected (401). Please check your key.");
+              return [];
+            }
+            continue;
+          }
+          const data1 = await resp1.json();
+          if (!data1.results || data1.results.length === 0) continue;
+
+          const collected = mapTmdbResults(data1.results, genreName, yearVal, q.region);
+          const maxPages = Math.min(data1.total_pages || 1, 25);
+          if (maxPages > 1) {
+            const extraPages = new Set();
+            while (extraPages.size < Math.min(4, maxPages - 1)) {
+              extraPages.add(2 + Math.floor(Math.random() * (maxPages - 1)));
+            }
+            const extraResponses = await Promise.allSettled(
+              Array.from(extraPages).map((p) => fetch(`https://api.themoviedb.org/3/discover/movie?${q.params}&page=${p}`).then((r) => (r.ok ? r.json() : null)))
+            );
+            for (const res of extraResponses) {
+              if (res.status === "fulfilled" && res.value?.results) {
+                collected.push(...mapTmdbResults(res.value.results, genreName, yearVal, q.region));
+              }
+            }
+          }
+          return collected;
+        } catch {
+          // Try next fallback
         }
-        return fetched;
-      } catch {
-        return [];
       }
+      return [];
     }
 
     async function pickRandomMovie() {
       let candidates = getFilteredMovies();
-      if (!candidates.length && TMDB_API_KEY) {
+      const historySetCheck = new Set(pickedHistory);
+      const needsMoreForFilter =
+        candidates.length === 0 ||
+        (el.avoidRepeatsToggle.checked && candidates.every((m) => historySetCheck.has(m.title))) ||
+        (el.yearSelect.value && candidates.length < 40);
+
+      if (needsMoreForFilter && TMDB_API_KEY) {
         const selectedGenre = el.categorySelect.value || null;
         const selectedYear = el.yearSelect.value ? Number(el.yearSelect.value) : null;
         el.pickMovieBtn.disabled = true;
@@ -1573,52 +1616,57 @@
     }
 
     async function fetchTmdbNetflixMovies(pages = 10) {
-      if (!TMDB_API_KEY) return [];
+      if (!TMDB_API_KEY) return { items: [], error: null };
       const collected = [];
       for (let p = 1; p <= pages; p++) {
         try {
           const url = `https://api.themoviedb.org/3/discover/movie?api_key=${encodeURIComponent(TMDB_API_KEY)}&with_watch_providers=8&watch_region=${TMDB_REGION}&primary_release_date.gte=${MIN_YEAR}-01-01&primary_release_date.lte=${MAX_YEAR}-12-31&sort_by=popularity.desc&page=${p}`;
           const resp = await fetch(url);
-          if (!resp.ok) break;
-          const data = await resp.json();
-          for (const item of data.results || []) {
-            if (!item.title) continue;
-            const year = item.release_date ? parseInt(item.release_date.slice(0, 4), 10) : null;
-            const mappedGenres = Array.from(new Set((item.genre_ids || []).map((id) => TMDB_GENRES[id]).filter(Boolean)));
-            collected.push({
-              title: item.title,
-              genres: mappedGenres.length ? mappedGenres : ["General"],
-              year: Number.isFinite(year) ? year : null,
-              rating: item.vote_average ? `TMDB ${item.vote_average.toFixed(1)}/10` : "",
-              duration: "",
-              country: TMDB_REGION,
-              description: item.overview || "",
-              posterUrl: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : ""
-            });
+          if (!resp.ok) {
+            if (resp.status === 401) return { items: collected, error: "Invalid TMDB API key (401)" };
+            break;
           }
+          const data = await resp.json();
+          const mapped = mapTmdbResults(data.results, null, null, TMDB_REGION);
+          collected.push(...mapped);
+          if (!data.results || data.results.length === 0) break;
         } catch {
           break;
         }
       }
-      return collected;
+      return { items: collected, error: null };
     }
 
     async function syncPublicCatalog(silent = false) {
       el.syncCatalogBtn.disabled = true;
       el.syncCatalogBtn.textContent = "Loading...";
       try {
-        const [csvResp, tmdbList] = await Promise.all([
-          fetch(DATASET_URL),
+        const [csvResult, tmdbResult] = await Promise.allSettled([
+          fetch(DATASET_URL).then(async (r) => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return parseNetflixCsvRows(await r.text());
+          }),
           fetchTmdbNetflixMovies(10),
         ]);
-        if (!csvResp.ok) throw new Error(`HTTP ${csvResp.status}`);
-        const csvText = await csvResp.text();
-        const parsed = parseNetflixCsvRows(csvText);
-        if (parsed.length < 100) throw new Error("Unexpected dataset format.");
+
+        const csvList = csvResult.status === "fulfilled" ? csvResult.value : [];
+        const tmdbList = tmdbResult.status === "fulfilled" ? tmdbResult.value.items : [];
+        const tmdbError = tmdbResult.status === "fulfilled" ? tmdbResult.value.error : null;
+
+        if (tmdbError && !silent) {
+          showToast(tmdbError);
+        }
+
+        if (csvList.length === 0 && tmdbList.length === 0) {
+          if (!silent && !tmdbError) {
+            showToast("Could not reach TMDB or GitHub catalog. Using built-in list.");
+          }
+          return;
+        }
 
         const merged = [];
         const existingTitles = new Set();
-        for (const item of [...tmdbList, ...STARTER_MOVIES, ...parsed]) {
+        for (const item of [...tmdbList, ...movies, ...STARTER_MOVIES, ...csvList]) {
           const key = item.title.toLowerCase();
           if (!existingTitles.has(key)) {
             merged.push(item);
@@ -1627,14 +1675,11 @@
         }
         movies = merged;
         safeStorageSet(STORAGE_KEY_MOVIES, movies);
+        safeStorageSet("netflix_picker_tmdb_synced_v1", true);
         populateCategoryDropdown();
         populateYearDropdown();
         updateMatchingCount();
-        showToast(`Loaded ${movies.length.toLocaleString()} Netflix movies (TMDB + Catalog)!`);
-      } catch {
-        if (!silent) {
-          showToast("Could not fetch online catalog. Using local list.");
-        }
+        showToast(`Loaded ${movies.length.toLocaleString()} movies (TMDB: ${tmdbList.length}, CSV: ${csvList.length})!`);
       } finally {
         el.syncCatalogBtn.disabled = false;
         el.syncCatalogBtn.textContent = "Load 5,000+ Movies";
@@ -1916,7 +1961,7 @@
         pickRandomMovie();
       });
 
-      if (movies.length <= STARTER_MOVIES.length) {
+      if (movies.length <= STARTER_MOVIES.length || !safeStorageGet("netflix_picker_tmdb_synced_v1")) {
         syncPublicCatalog(true);
       }
     }
